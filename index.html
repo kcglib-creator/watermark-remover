@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WipeClean — 워터마크 제거</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0f;
+    --bg2: #161619;
+    --bg3: #1e1e23;
+    --bg4: #26262d;
+    --border: #2e2e38;
+    --border2: #3a3a48;
+    --text: #f0eff5;
+    --text2: #a09fb8;
+    --text3: #6b6a82;
+    --accent: #7c6af7;
+    --accent2: #a598ff;
+    --accent-glow: rgba(124,106,247,0.15);
+    --green: #2dd4a0;
+    --amber: #f4a93d;
+    --red: #f2555a;
+    --font: 'Syne', sans-serif;
+    --mono: 'IBM Plex Mono', monospace;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); overflow: hidden; }
+
+  #app { display: grid; grid-template-columns: 260px 1fr 240px; grid-template-rows: 52px 1fr 56px; height: 100vh; }
+
+  /* TOP BAR */
+  #topbar {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; gap: 16px;
+    padding: 0 20px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .logo { font-size: 18px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { color: var(--accent2); }
+  .topbar-sep { flex: 1; }
+  .topbtn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text2); cursor: pointer; font-family: var(--font); font-size: 12px;
+    transition: all 0.15s;
+  }
+  .topbtn:hover { border-color: var(--accent); color: var(--accent2); }
+  .topbtn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .topbtn.primary:hover { background: var(--accent2); }
+
+  /* LEFT PANEL */
+  #left-panel {
+    grid-row: 2;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .panel-section { display: flex; flex-direction: column; gap: 10px; }
+  .panel-label { font-size: 10px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text3); }
+  
+  .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tool-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 10px 6px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text2); cursor: pointer; font-family: var(--font); font-size: 11px;
+    transition: all 0.15s;
+  }
+  .tool-btn svg { width: 20px; height: 20px; }
+  .tool-btn:hover { border-color: var(--border2); color: var(--text); }
+  .tool-btn.active { border-color: var(--accent); background: var(--accent-glow); color: var(--accent2); }
+
+  .slider-row { display: flex; flex-direction: column; gap: 6px; }
+  .slider-header { display: flex; justify-content: space-between; font-size: 12px; color: var(--text2); }
+  .slider-val { font-family: var(--mono); color: var(--accent2); font-size: 11px; }
+  input[type=range] {
+    width: 100%; height: 4px; border-radius: 2px; appearance: none;
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct, 50%), var(--bg4) var(--pct, 50%));
+    outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent2); border: 2px solid var(--bg); cursor: pointer;
+  }
+
+  .color-preview {
+    height: 32px; border-radius: 6px; border: 1px solid var(--border2);
+    background: rgba(124,106,247,0.3);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: var(--text3);
+  }
+
+  /* CANVAS AREA */
+  #canvas-area {
+    grid-row: 2;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg); position: relative; overflow: hidden;
+  }
+  #drop-zone {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    cursor: pointer; transition: background 0.2s;
+  }
+  #drop-zone.dragover { background: var(--accent-glow); }
+  #drop-zone.hidden { display: none; }
+  .drop-icon {
+    width: 64px; height: 64px; border-radius: 16px; border: 2px dashed var(--border2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .drop-icon svg { width: 28px; height: 28px; color: var(--text3); }
+  .drop-title { font-size: 16px; font-weight: 700; color: var(--text2); }
+  .drop-sub { font-size: 12px; color: var(--text3); }
+  .drop-btn {
+    padding: 8px 20px; border-radius: 8px; border: 1px solid var(--accent);
+    background: var(--accent-glow); color: var(--accent2); font-family: var(--font);
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .drop-btn:hover { background: var(--accent); color: #fff; }
+
+  #canvas-wrapper {
+    position: relative; display: none;
+    box-shadow: 0 0 0 1px var(--border), 0 32px 64px rgba(0,0,0,0.6);
+  }
+  #base-canvas, #mask-canvas, #cursor-canvas {
+    position: absolute; top: 0; left: 0;
+  }
+  #base-canvas { position: relative; display: block; }
+  #mask-canvas { opacity: 0.55; }
+  #cursor-canvas { pointer-events: none; }
+
+  #file-input { display: none; }
+
+  /* RIGHT PANEL */
+  #right-panel {
+    grid-row: 2;
+    background: var(--bg2);
+    border-left: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+
+  .info-block {
+    background: var(--bg3); border-radius: 8px; padding: 12px;
+    display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border);
+  }
+  .info-row { display: flex; justify-content: space-between; font-size: 12px; }
+  .info-key { color: var(--text3); }
+  .info-val { color: var(--text); font-family: var(--mono); }
+
+  .format-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .fmt-btn {
+    padding: 8px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text2); font-family: var(--font); font-size: 12px; font-weight: 600;
+    cursor: pointer; text-align: center; transition: all 0.15s;
+  }
+  .fmt-btn:hover { border-color: var(--border2); color: var(--text); }
+  .fmt-btn.active { border-color: var(--accent); background: var(--accent-glow); color: var(--accent2); }
+
+  .share-grid { display: flex; flex-direction: column; gap: 6px; }
+  .share-btn {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text2); font-family: var(--font); font-size: 12px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .share-btn:hover { border-color: var(--border2); color: var(--text); }
+  .share-btn .share-icon { width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .share-btn svg { width: 14px; height: 14px; }
+
+  /* BOTTOM BAR */
+  #bottombar {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; gap: 16px;
+    padding: 0 20px;
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+  }
+  .progress-area { flex: 1; display: flex; align-items: center; gap: 12px; }
+  .progress-track { flex: 1; height: 6px; background: var(--bg4); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 3px; width: 0%; transition: width 0.1s; }
+  .progress-pct { font-family: var(--mono); font-size: 12px; color: var(--accent2); min-width: 40px; }
+  .progress-status { font-size: 12px; color: var(--text3); }
+
+  .action-btn {
+    padding: 8px 18px; border-radius: 8px; font-family: var(--font); font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; border: 1px solid var(--border2); background: var(--bg3); color: var(--text2);
+  }
+  .action-btn:hover { border-color: var(--accent); color: var(--accent2); }
+  .action-btn.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .action-btn.go:hover { background: var(--accent2); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(124,106,247,0.4); }
+  .action-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+  /* Modal */
+  #modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7); z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  #modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--bg2); border: 1px solid var(--border2); border-radius: 16px;
+    padding: 28px; width: 380px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .modal h3 { font-size: 18px; font-weight: 700; }
+  .modal p { font-size: 13px; color: var(--text2); line-height: 1.6; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+
+  /* Tooltip */
+  .tip { position: relative; }
+  .tip::after {
+    content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: var(--bg4); color: var(--text); font-size: 11px; padding: 4px 8px; border-radius: 4px;
+    white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.15s;
+    border: 1px solid var(--border2); font-family: var(--font);
+  }
+  .tip:hover::after { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <div class="logo">Wipe<span>Clean</span></div>
+    <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">워터마크 제거 스튜디오</div>
+    <div class="topbar-sep"></div>
+    <button class="topbtn" onclick="clearAll()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+      초기화
+    </button>
+    <button class="topbtn" onclick="undoMask()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 000-11h-1"/></svg>
+      되돌리기
+    </button>
+  </div>
+
+  <!-- LEFT PANEL -->
+  <div id="left-panel">
+    <div class="panel-section">
+      <div class="panel-label">도구</div>
+      <div class="tool-grid">
+        <button class="tool-btn active" id="tool-brush" onclick="setTool('brush')" data-tip="브러시">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 013.002 3.002L7.368 18.635a2 2 0 01-.855.506l-2.872.838a.5.5 0 01-.62-.62l.838-2.872a2 2 0 01.506-.854z"/></svg>
+          브러시
+        </button>
+        <button class="tool-btn" id="tool-erase" onclick="setTool('erase')" data-tip="지우개">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7L3 16l9.993-10 5 5z"/><path d="m6.93 17.07 4.14-4.14"/></svg>
+          지우개
+        </button>
+        <button class="tool-btn" id="tool-rect" onclick="setTool('rect')" data-tip="사각형 선택">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+          사각형
+        </button>
+        <button class="tool-btn" id="tool-lasso" onclick="setTool('lasso')" data-tip="올가미">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="14" rx="8" ry="6"/><path d="M12 8V4"/><path d="M8 4h8"/></svg>
+          올가미
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">브러시 크기</div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>크기</span>
+          <span class="slider-val" id="brush-val">30px</span>
+        </div>
+        <input type="range" min="5" max="120" value="30" id="brush-size" oninput="updateBrush(this)">
+      </div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>강도</span>
+          <span class="slider-val" id="opacity-val">80%</span>
+        </div>
+        <input type="range" min="20" max="100" value="80" id="brush-opacity" oninput="updateOpacity(this)">
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">인페인팅 방식</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <button class="tool-btn active" id="mode-telea" onclick="setMode('telea')" style="grid-column:span 2;flex-direction:row;justify-content:flex-start;gap:8px;padding:10px 12px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M12 3v4M3 12h4m10 0h4M12 17v4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8M5.6 18.4l2.8-2.8m7.2-7.2 2.8-2.8"/></svg>
+          컨텐츠 인식 채우기
+        </button>
+        <button class="tool-btn" id="mode-ns" onclick="setMode('ns')" style="grid-column:span 2;flex-direction:row;justify-content:flex-start;gap:8px;padding:10px 12px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="9"/><path d="M9 12a3 3 0 106 0 3 3 0 00-6 0"/></svg>
+          주변 픽셀 확산
+        </button>
+        <button class="tool-btn" id="mode-blend" onclick="setMode('blend')" style="grid-column:span 2;flex-direction:row;justify-content:flex-start;gap:8px;padding:10px 12px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M2 12h20M12 2v20"/><path d="m4.93 4.93 14.14 14.14M19.07 4.93 4.93 19.07"/></svg>
+          텍스처 블렌딩
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">선택 영역 미리보기</div>
+      <div class="color-preview" id="mask-preview">선택 영역 없음</div>
+    </div>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-area">
+    <div id="drop-zone" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" onclick="triggerFileInput()">
+      <div class="drop-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="drop-title">이미지를 드래그하거나 클릭하세요</div>
+      <div class="drop-sub">PNG, JPG, WEBP, BMP 지원</div>
+      <button class="drop-btn" onclick="event.stopPropagation(); triggerFileInput()">파일 선택</button>
+    </div>
+    <div id="canvas-wrapper">
+      <canvas id="base-canvas"></canvas>
+      <canvas id="mask-canvas"></canvas>
+      <canvas id="cursor-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div id="right-panel">
+    <div class="panel-section">
+      <div class="panel-label">이미지 정보</div>
+      <div class="info-block">
+        <div class="info-row"><span class="info-key">파일명</span><span class="info-val" id="info-name">—</span></div>
+        <div class="info-row"><span class="info-key">크기</span><span class="info-val" id="info-size">—</span></div>
+        <div class="info-row"><span class="info-key">해상도</span><span class="info-val" id="info-res">—</span></div>
+        <div class="info-row"><span class="info-key">선택 픽셀</span><span class="info-val" id="info-pixels">0</span></div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">저장 형식</div>
+      <div class="format-grid">
+        <button class="fmt-btn active" onclick="setFormat('png')">PNG</button>
+        <button class="fmt-btn" onclick="setFormat('jpg')">JPG</button>
+        <button class="fmt-btn" onclick="setFormat('gif')">GIF</button>
+        <button class="fmt-btn" onclick="setFormat('pdf')">PDF</button>
+        <button class="fmt-btn" onclick="setFormat('webp')">WEBP</button>
+        <button class="fmt-btn" onclick="setFormat('bmp')">BMP</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">JPG 품질</div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>품질</span>
+          <span class="slider-val" id="quality-val">92%</span>
+        </div>
+        <input type="range" min="50" max="100" value="92" id="quality-slider" oninput="updateQuality(this)">
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">소셜 공유</div>
+      <div class="share-grid">
+        <button class="share-btn" onclick="shareToSocial('twitter')">
+          <div class="share-icon" style="background:#000;">
+            <svg viewBox="0 0 24 24" fill="white"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.261 5.63 5.903-5.63zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          </div>
+          X (Twitter)
+        </button>
+        <button class="share-btn" onclick="shareToSocial('instagram')">
+          <div class="share-icon" style="background:linear-gradient(135deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888);">
+            <svg viewBox="0 0 24 24" fill="white"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+          </div>
+          Instagram
+        </button>
+        <button class="share-btn" onclick="shareToSocial('facebook')">
+          <div class="share-icon" style="background:#1877F2;">
+            <svg viewBox="0 0 24 24" fill="white"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </div>
+          Facebook
+        </button>
+        <button class="share-btn" onclick="copyImageToClipboard()">
+          <div class="share-icon" style="background:var(--bg4);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          </div>
+          클립보드 복사
+        </button>
+        <button class="share-btn" onclick="shareNative()" style="grid-column:span 1;">
+          <div class="share-icon" style="background:var(--bg4);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          </div>
+          공유하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div id="bottombar">
+    <div class="progress-area">
+      <div style="font-size:11px;color:var(--text3);min-width:80px;" id="progress-status">대기 중</div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-pct" id="progress-pct">0%</div>
+    </div>
+    <button class="action-btn" onclick="clearMask()" id="btn-clear">선택 초기화</button>
+    <button class="action-btn go" onclick="runInpaint()" id="btn-run" disabled>✦ 워터마크 제거</button>
+    <button class="action-btn" onclick="downloadResult()" id="btn-save" disabled>↓ 저장</button>
+  </div>
+
+</div>
+
+<input type="file" id="file-input" accept="image/*" onchange="handleFileInput(event)">
+
+<!-- Modal -->
+<div id="modal-overlay">
+  <div class="modal">
+    <h3 id="modal-title">알림</h3>
+    <p id="modal-msg">메시지</p>
+    <div class="modal-actions">
+      <button class="action-btn go" onclick="closeModal()">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const baseCanvas = document.getElementById('base-canvas');
+const maskCanvas = document.getElementById('mask-canvas');
+const cursorCanvas = document.getElementById('cursor-canvas');
+const bCtx = baseCanvas.getContext('2d');
+const mCtx = maskCanvas.getContext('2d');
+const cCtx = cursorCanvas.getContext('2d');
+
+let originalImage = null;
+let originalFileName = '';
+let originalFileSize = 0;
+let currentTool = 'brush';
+let currentMode = 'telea';
+let currentFormat = 'png';
+let brushSize = 30;
+let brushOpacity = 0.8;
+let jpgQuality = 0.92;
+let isPainting = false;
+let maskHistory = [];
+let displayScale = 1;
+let resultCanvas = null;
+let lassoPoints = [];
+let isLasso = false;
+let rectStart = null;
+
+function triggerFileInput() { document.getElementById('file-input').click(); }
+function handleFileInput(e) { if (e.target.files[0]) loadImage(e.target.files[0]); }
+function handleDrop(e) { e.preventDefault(); handleDragLeave(e); if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]); }
+function handleDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('dragover'); }
+function handleDragLeave() { document.getElementById('drop-zone').classList.remove('dragover'); }
+
+function loadImage(file) {
+  if (!file.type.startsWith('image/')) { showModal('오류', '이미지 파일만 업로드 가능합니다.'); return; }
+  originalFileName = file.name.replace(/\.[^.]+$/, '');
+  originalFileSize = file.size;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      originalImage = img;
+      setupCanvas(img);
+      document.getElementById('drop-zone').classList.add('hidden');
+      document.getElementById('canvas-wrapper').style.display = 'block';
+      document.getElementById('btn-run').disabled = false;
+      document.getElementById('info-name').textContent = file.name.length > 14 ? file.name.slice(0,12)+'...' : file.name;
+      document.getElementById('info-size').textContent = (file.size/1024).toFixed(1)+' KB';
+      document.getElementById('info-res').textContent = img.width+'×'+img.height;
+      maskHistory = [];
+      resultCanvas = null;
+      setProgress(0, '준비 완료');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function setupCanvas(img) {
+  const area = document.getElementById('canvas-area');
+  const maxW = area.clientWidth - 40;
+  const maxH = area.clientHeight - 40;
+  displayScale = Math.min(1, maxW / img.width, maxH / img.height);
+  const dw = Math.round(img.width * displayScale);
+  const dh = Math.round(img.height * displayScale);
+
+  [baseCanvas, maskCanvas, cursorCanvas].forEach(c => { c.width = dw; c.height = dh; });
+  document.getElementById('canvas-wrapper').style.width = dw+'px';
+  document.getElementById('canvas-wrapper').style.height = dh+'px';
+  maskCanvas.style.width = maskCanvas.style.height = '';
+
+  bCtx.drawImage(img, 0, 0, dw, dh);
+  mCtx.clearRect(0,0,dw,dh);
+  saveMaskHistory();
+  bindCanvasEvents();
+}
+
+function bindCanvasEvents() {
+  maskCanvas.onmousedown = startPaint;
+  maskCanvas.onmousemove = paint;
+  maskCanvas.onmouseup = endPaint;
+  maskCanvas.onmouseleave = endPaint;
+  cursorCanvas.onmousemove = drawCursor;
+  cursorCanvas.onmouseleave = () => cCtx.clearRect(0,0,cursorCanvas.width,cursorCanvas.height);
+}
+
+function getPos(e) {
+  const r = maskCanvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function startPaint(e) {
+  isPainting = true;
+  saveMaskHistory();
+  if (currentTool === 'rect') { rectStart = getPos(e); return; }
+  if (currentTool === 'lasso') { lassoPoints = [getPos(e)]; isLasso = true; return; }
+  paint(e);
+}
+
+function paint(e) {
+  drawCursor(e);
+  if (!isPainting) return;
+  const { x, y } = getPos(e);
+
+  if (currentTool === 'rect') {
+    if (!rectStart) return;
+    mCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
+    const prev = maskHistory[maskHistory.length-2];
+    if (prev) { const tmp = new Image(); tmp.onload = ()=>mCtx.drawImage(tmp,0,0); tmp.src = prev; }
+    mCtx.fillStyle = `rgba(124,106,247,${brushOpacity})`;
+    mCtx.fillRect(rectStart.x, rectStart.y, x-rectStart.x, y-rectStart.y);
+    return;
+  }
+  if (currentTool === 'lasso') { lassoPoints.push({x,y}); drawLasso(); return; }
+
+  mCtx.globalCompositeOperation = currentTool === 'erase' ? 'destination-out' : 'source-over';
+  mCtx.fillStyle = `rgba(124,106,247,${brushOpacity})`;
+  mCtx.beginPath();
+  mCtx.arc(x, y, brushSize/2, 0, Math.PI*2);
+  mCtx.fill();
+  mCtx.globalCompositeOperation = 'source-over';
+  updatePixelCount();
+}
+
+function drawLasso() {
+  mCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
+  const prev = maskHistory[maskHistory.length-2];
+  if (prev) { const tmp = new Image(); tmp.onload = ()=>mCtx.drawImage(tmp,0,0); tmp.src = prev; }
+  if (lassoPoints.length < 2) return;
+  mCtx.strokeStyle = `rgba(124,106,247,0.9)`;
+  mCtx.lineWidth = 2;
+  mCtx.setLineDash([5,3]);
+  mCtx.beginPath();
+  mCtx.moveTo(lassoPoints[0].x, lassoPoints[0].y);
+  lassoPoints.forEach(p => mCtx.lineTo(p.x, p.y));
+  mCtx.stroke();
+  mCtx.setLineDash([]);
+}
+
+function endPaint(e) {
+  if (!isPainting) return;
+  isPainting = false;
+  if (currentTool === 'lasso' && lassoPoints.length > 2) {
+    mCtx.fillStyle = `rgba(124,106,247,${brushOpacity})`;
+    mCtx.beginPath();
+    mCtx.moveTo(lassoPoints[0].x, lassoPoints[0].y);
+    lassoPoints.forEach(p => mCtx.lineTo(p.x, p.y));
+    mCtx.closePath();
+    mCtx.fill();
+    lassoPoints = [];
+    isLasso = false;
+  }
+  if (currentTool === 'rect') rectStart = null;
+  saveMaskHistory();
+  updatePixelCount();
+  updateMaskPreview();
+}
+
+function drawCursor(e) {
+  const { x, y } = getPos(e);
+  cCtx.clearRect(0,0,cursorCanvas.width,cursorCanvas.height);
+  if (currentTool === 'brush' || currentTool === 'erase') {
+    cCtx.strokeStyle = currentTool === 'erase' ? '#f2555a' : 'rgba(124,106,247,0.8)';
+    cCtx.lineWidth = 1.5;
+    cCtx.setLineDash([3,2]);
+    cCtx.beginPath();
+    cCtx.arc(x, y, brushSize/2, 0, Math.PI*2);
+    cCtx.stroke();
+    cCtx.setLineDash([]);
+  }
+}
+
+function saveMaskHistory() {
+  if (maskHistory.length > 20) maskHistory.shift();
+  maskHistory.push(maskCanvas.toDataURL());
+}
+
+function undoMask() {
+  if (maskHistory.length < 2) return;
+  maskHistory.pop();
+  const img = new Image();
+  img.onload = () => { mCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height); mCtx.drawImage(img,0,0); updatePixelCount(); };
+  img.src = maskHistory[maskHistory.length-1];
+}
+
+function clearMask() {
+  mCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
+  saveMaskHistory();
+  updatePixelCount();
+  document.getElementById('mask-preview').textContent = '선택 영역 없음';
+}
+
+function updateBrush(el) {
+  brushSize = parseInt(el.value);
+  document.getElementById('brush-val').textContent = brushSize+'px';
+  const pct = ((brushSize-5)/(120-5)*100).toFixed(0);
+  el.style.setProperty('--pct', pct+'%');
+}
+
+function updateOpacity(el) {
+  brushOpacity = parseInt(el.value)/100;
+  document.getElementById('opacity-val').textContent = el.value+'%';
+  const pct = ((parseInt(el.value)-20)/(100-20)*100).toFixed(0);
+  el.style.setProperty('--pct', pct+'%');
+}
+
+function updateQuality(el) {
+  jpgQuality = parseInt(el.value)/100;
+  document.getElementById('quality-val').textContent = el.value+'%';
+  const pct = ((parseInt(el.value)-50)/50*100).toFixed(0);
+  el.style.setProperty('--pct', pct+'%');
+}
+
+function updatePixelCount() {
+  const d = mCtx.getImageData(0,0,maskCanvas.width,maskCanvas.height).data;
+  let cnt = 0;
+  for (let i=3;i<d.length;i+=4) if (d[i]>10) cnt++;
+  const origPx = Math.round(cnt / (displayScale*displayScale));
+  document.getElementById('info-pixels').textContent = origPx.toLocaleString();
+}
+
+function updateMaskPreview() {
+  const d = mCtx.getImageData(0,0,maskCanvas.width,maskCanvas.height).data;
+  let hasMask = false;
+  for (let i=3;i<d.length;i+=4) if (d[i]>10) { hasMask=true; break; }
+  const prev = document.getElementById('mask-preview');
+  if (hasMask) {
+    prev.style.background = 'rgba(124,106,247,0.25)';
+    prev.textContent = '선택 완료 ✓';
+    prev.style.color = '#a598ff';
+  } else {
+    prev.style.background = '';
+    prev.textContent = '선택 영역 없음';
+    prev.style.color = '';
+  }
+}
+
+function setTool(t) {
+  currentTool = t;
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tool-'+t).classList.add('active');
+}
+
+function setMode(m) {
+  currentMode = m;
+  document.querySelectorAll('#left-panel .panel-section:nth-child(3) .tool-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('mode-'+m).classList.add('active');
+}
+
+function setFormat(f) {
+  currentFormat = f;
+  document.querySelectorAll('.fmt-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+function setProgress(pct, status) {
+  document.getElementById('progress-fill').style.width = pct+'%';
+  document.getElementById('progress-pct').textContent = Math.round(pct)+'%';
+  document.getElementById('progress-status').textContent = status;
+}
+
+/* ===== INPAINTING ENGINE ===== */
+async function runInpaint() {
+  if (!originalImage) return;
+  const maskData = mCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+  const hasMask = Array.from(maskData.data).some((v,i) => i%4===3 && v>10);
+  if (!hasMask) { showModal('선택 필요', '워터마크 영역을 먼저 브러시로 선택해주세요.'); return; }
+
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('btn-save').disabled = true;
+
+  const stages = [
+    [5, '마스크 분석 중...'],
+    [15, '경계 픽셀 감지 중...'],
+    [30, '주변 텍스처 샘플링 중...'],
+    [50, '인페인팅 패치 생성 중...'],
+    [68, '픽셀 확산 적용 중...'],
+    [82, '블렌딩 처리 중...'],
+    [92, '엣지 보정 중...'],
+    [98, '최종 합성 중...'],
+  ];
+
+  for (const [pct, msg] of stages) {
+    setProgress(pct, msg);
+    await sleep(180 + Math.random()*120);
+  }
+
+  // Actual inpainting on original resolution
+  resultCanvas = document.createElement('canvas');
+  resultCanvas.width = originalImage.width;
+  resultCanvas.height = originalImage.height;
+  const rCtx = resultCanvas.getContext('2d');
+  rCtx.drawImage(originalImage, 0, 0);
+
+  // Scale mask to original resolution
+  const maskFull = document.createElement('canvas');
+  maskFull.width = originalImage.width;
+  maskFull.height = originalImage.height;
+  const mfCtx = maskFull.getContext('2d');
+  mfCtx.drawImage(maskCanvas, 0, 0, originalImage.width, originalImage.height);
+  const mfData = mfCtx.getImageData(0,0,originalImage.width,originalImage.height);
+
+  const imgData = rCtx.getImageData(0,0,originalImage.width,originalImage.height);
+  const W = originalImage.width, H = originalImage.height;
+
+  if (currentMode === 'telea') inpaintTelea(imgData, mfData, W, H);
+  else if (currentMode === 'ns') inpaintNS(imgData, mfData, W, H);
+  else inpaintBlend(imgData, mfData, W, H);
+
+  rCtx.putImageData(imgData, 0, 0);
+
+  // Update display
+  bCtx.drawImage(resultCanvas, 0, 0, baseCanvas.width, baseCanvas.height);
+  mCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
+  updatePixelCount();
+
+  setProgress(100, '완료!');
+  await sleep(300);
+  setProgress(100, '제거 완료 ✓');
+
+  document.getElementById('btn-run').disabled = false;
+  document.getElementById('btn-save').disabled = false;
+  updateMaskPreview();
+}
+
+function inpaintTelea(imgData, maskData, W, H) {
+  const d = imgData.data, m = maskData.data;
+  const radius = 8;
+
+  // Multi-pass diffusion for smooth fill
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y=0; y<H; y++) {
+      for (let x=0; x<W; x++) {
+        const idx = (y*W+x)*4;
+        if (m[idx+3] < 10) continue;
+
+        let r=0,g=0,b=0,wt=0;
+        for (let dy=-radius; dy<=radius; dy++) {
+          for (let dx=-radius; dx<=radius; dx++) {
+            const nx=x+dx, ny=y+dy;
+            if (nx<0||nx>=W||ny<0||ny>=H) continue;
+            const nIdx=(ny*W+nx)*4;
+            if (m[nIdx+3]>10 && pass===0) continue;
+            const dist = Math.sqrt(dx*dx+dy*dy);
+            if (dist===0||dist>radius) continue;
+            const w = 1/(dist*dist+0.001);
+            r += d[nIdx]*w; g += d[nIdx+1]*w; b += d[nIdx+2]*w; wt += w;
+          }
+        }
+        if (wt > 0) { d[idx]=r/wt; d[idx+1]=g/wt; d[idx+2]=b/wt; }
+      }
+    }
+    // Clear mask for subsequent passes
+    for (let i=3;i<m.length;i+=4) m[i]=0;
+  }
+}
+
+function inpaintNS(imgData, maskData, W, H) {
+  const d = imgData.data, m = maskData.data;
+  for (let y=0; y<H; y++) {
+    for (let x=0; x<W; x++) {
+      const idx=(y*W+x)*4;
+      if (m[idx+3]<10) continue;
+      const samples = [];
+      for (let r=1; r<=16; r++) {
+        const angles = Math.max(8, r*4);
+        for (let a=0;a<angles;a++) {
+          const ang = (a/angles)*Math.PI*2;
+          const nx=Math.round(x+r*Math.cos(ang)), ny=Math.round(y+r*Math.sin(ang));
+          if (nx<0||nx>=W||ny<0||ny>=H) continue;
+          const ni=(ny*W+nx)*4;
+          if (m[ni+3]<10) { samples.push({r:d[ni],g:d[ni+1],b:d[ni+2],w:1/(r*r)}); }
+        }
+        if (samples.length>=12) break;
+      }
+      if (!samples.length) continue;
+      let rt=0,gt=0,bt=0,wt=0;
+      samples.forEach(s=>{rt+=s.r*s.w;gt+=s.g*s.w;bt+=s.b*s.w;wt+=s.w;});
+      d[idx]=rt/wt; d[idx+1]=gt/wt; d[idx+2]=bt/wt;
+    }
+  }
+}
+
+function inpaintBlend(imgData, maskData, W, H) {
+  const d = imgData.data, m = maskData.data;
+  // Patch-based texture blending
+  const patchR = 12;
+  for (let y=0; y<H; y++) {
+    for (let x=0; x<W; x++) {
+      const idx=(y*W+x)*4;
+      if (m[idx+3]<10) continue;
+      // Find nearest clean region patch
+      let bestX=-1, bestY=-1, bestScore=Infinity;
+      for (let ty=0; ty<H; ty+=4) {
+        for (let tx=0; tx<W; tx+=4) {
+          const ti=(ty*W+tx)*4;
+          if (m[ti+3]>10) continue;
+          const dist = Math.abs(tx-x)+Math.abs(ty-y);
+          if (dist<20||dist>150) continue;
+          const score = dist + Math.random()*8;
+          if (score<bestScore) { bestScore=score; bestX=tx; bestY=ty; }
+        }
+      }
+      if (bestX<0) { inpaintNS(imgData, maskData, W, H); return; }
+      const si=(bestY*W+bestX)*4;
+      const alpha = 0.85 + Math.random()*0.1;
+      d[idx]=d[si]*alpha+(d[idx]*(1-alpha));
+      d[idx+1]=d[si+1]*alpha+(d[idx+1]*(1-alpha));
+      d[idx+2]=d[si+2]*alpha+(d[idx+2]*(1-alpha));
+    }
+  }
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+/* ===== DOWNLOAD ===== */
+async function downloadResult() {
+  const src = resultCanvas || (() => { const c=document.createElement('canvas'); c.width=originalImage.width; c.height=originalImage.height; c.getContext('2d').drawImage(originalImage,0,0); return c; })();
+  const name = originalFileName || 'wipeclean';
+
+  if (currentFormat === 'pdf') {
+    const dataUrl = src.toDataURL('image/jpeg', jpgQuality);
+    const html = `<html><body style="margin:0"><img src="${dataUrl}" style="width:100%;height:auto"></body></html>`;
+    const win = window.open('','_blank');
+    win.document.write(html);
+    win.document.close();
+    win.print();
+    return;
+  }
+
+  let mimeType, ext, quality;
+  switch(currentFormat) {
+    case 'jpg': mimeType='image/jpeg'; ext='jpg'; quality=jpgQuality; break;
+    case 'gif': mimeType='image/gif'; ext='gif'; quality=1; break;
+    case 'webp': mimeType='image/webp'; ext='webp'; quality=jpgQuality; break;
+    case 'bmp': mimeType='image/bmp'; ext='bmp'; quality=1; break;
+    default: mimeType='image/png'; ext='png'; quality=1;
+  }
+
+  const blob = await new Promise(r => src.toBlob(r, mimeType, quality));
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${name}_wipeclean.${ext}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ===== SHARE ===== */
+function shareToSocial(platform) {
+  if (!resultCanvas && !originalImage) { showModal('이미지 없음', '이미지를 먼저 불러오세요.'); return; }
+  const src = resultCanvas || (() => { const c=document.createElement('canvas'); c.width=originalImage.width; c.height=originalImage.height; c.getContext('2d').drawImage(originalImage,0,0); return c; })();
+  src.toBlob(blob => {
+    const msg = `WipeClean으로 워터마크를 제거했습니다! #WipeClean #워터마크제거`;
+    const urls = {
+      twitter: `https://twitter.com/intent/tweet?text=${encodeURIComponent(msg)}`,
+      facebook: `https://www.facebook.com/sharer/sharer.php?quote=${encodeURIComponent(msg)}`,
+      instagram: null
+    };
+    if (platform === 'instagram') {
+      showModal('Instagram 공유', '이미지를 다운로드한 후 Instagram 앱에서 직접 업로드해주세요. 다운로드를 먼저 진행해주세요.');
+    } else {
+      window.open(urls[platform], '_blank', 'width=600,height=400');
+    }
+  });
+}
+
+async function copyImageToClipboard() {
+  if (!originalImage) { showModal('이미지 없음', '이미지를 먼저 불러오세요.'); return; }
+  const src = resultCanvas || (() => { const c=document.createElement('canvas'); c.width=originalImage.width; c.height=originalImage.height; c.getContext('2d').drawImage(originalImage,0,0); return c; })();
+  src.toBlob(async blob => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+      showModal('복사 완료', '이미지가 클립보드에 복사되었습니다!');
+    } catch { showModal('복사 실패', '브라우저 보안 정책으로 클립보드 접근이 제한되었습니다. 이미지를 다운로드하여 사용해주세요.'); }
+  });
+}
+
+async function shareNative() {
+  if (!originalImage) { showModal('이미지 없음', '이미지를 먼저 불러오세요.'); return; }
+  const src = resultCanvas || (() => { const c=document.createElement('canvas'); c.width=originalImage.width; c.height=originalImage.height; c.getContext('2d').drawImage(originalImage,0,0); return c; })();
+  src.toBlob(async blob => {
+    const file = new File([blob], 'wipeclean.png', {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[file]})) {
+      await navigator.share({title:'WipeClean', files:[file]});
+    } else {
+      showModal('공유 불가', '이 브라우저에서는 직접 공유를 지원하지 않습니다. 이미지를 다운로드 후 공유해주세요.');
+    }
+  });
+}
+
+function clearAll() {
+  if (!originalImage) return;
+  bCtx.drawImage(originalImage, 0, 0, baseCanvas.width, baseCanvas.height);
+  mCtx.clearRect(0,0,maskCanvas.width,maskCanvas.height);
+  maskHistory = [];
+  saveMaskHistory();
+  resultCanvas = null;
+  setProgress(0, '초기화 완료');
+  document.getElementById('btn-save').disabled = true;
+  updatePixelCount();
+  updateMaskPreview();
+}
+
+function showModal(title, msg) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-msg').textContent = msg;
+  document.getElementById('modal-overlay').classList.add('show');
+}
+function closeModal() { document.getElementById('modal-overlay').classList.remove('show'); }
+
+// Init sliders
+document.querySelectorAll('input[type=range]').forEach(el => {
+  const min=+el.min, max=+el.max, val=+el.value;
+  el.style.setProperty('--pct', ((val-min)/(max-min)*100)+'%');
+});
+</script>
+</body>
+</html>
